@@ -202,7 +202,7 @@
       out[j] = r * 255 + 0.5; out[j + 1] = gg * 255 + 0.5; out[j + 2] = b * 255 + 0.5; out[j + 3] = 255;
     }
     const res = { w, h, data: out };
-    if (faces && faces.length && p.face > 0) { let s = 0; for (let i = 0; i < n; i += 7) s += luma(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]); retouch(res, faces, p.face / 100, s / Math.ceil(n / 7) / 255); }
+    if (faces && faces.length && p.face > 0) { let s = 0; for (let i = 0; i < n; i += 7) s += luma(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]); retouch(res, faces, p.face / 100, s / Math.ceil(n / 7) / 255, d); }
     if (p.shp > 0) sharpen(res, pc("shp"), scale);
     if (p.blur > 0) dream(res, pc("blur"), scale);
     if (vig || grain) for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j += 4) {
@@ -537,8 +537,8 @@
     const mole = new Float32Array(n); for (let i = 0; i < n; i++) if (dark[i] < 0) { mole[i] = 1; dark[i] = 0; rd[i] = 0; }
     const up = (z, q) => grow(q ? soft(z, sw, sh, 1, q) : z, sw, sh, w, h, f); return { dark: up(dark, 1), lite: up(lite, 1), red: up(rd, 1), line: up(line, 1), hair: up(soft(hair, sw, sh, Math.max(1, V * 0.03), 2), 0), like: up(K.lo, 1), mole: up(mole, 1) };
   }
-  function retouch(img, faces, k, mean) { for (const P of faces) try { oneFace(img, P, k, mean); } catch (e) { /* 이 얼굴은 건너뛴다 */ } }
-  function oneFace(img, P0, k, mean) {
+  function retouch(img, faces, k, mean, src) { for (const P of faces) try { oneFace(img, P, k, mean, src); } catch (e) { /* 이 얼굴은 건너뛴다 */ } }
+  function oneFace(img, P0, k, mean, src) {
     const W0 = Math.hypot(P0[16][0] - P0[0][0], P0[16][1] - P0[0][1]), LE = Math.max(img.w, img.h); if (!(W0 > 7)) return;
     const eye = pt(P0, 36, 47), chin = P0[8], ux = eye[0] - chin[0], uy = eye[1] - chin[1], fh = Math.hypot(ux, uy), up = [ux / fh, uy / fh];
     const brow = []; for (let i = 26; i >= 17; i--) { const c = 1 - Math.pow(Math.abs(i - 21.5) / 5, 2) * 0.55; brow.push([P0[i][0] + ux * 0.52 * c, P0[i][1] + uy * 0.52 * c]); } const hull0 = []; for (let i = 0; i <= 16; i++) hull0.push(P0[i]); hull0.push(...brow);
@@ -565,7 +565,7 @@
     const on = []; for (let i = 0; i < n; i += 3) if (M[i] > 0.5) on.push(Y[i]); if (on.length < 5) return; const span = clamp((quant(on, 0.92) - quant(on, 0.1)) / 0.36, 0.42, 1.1); /* 옅은 얼굴일수록 약하게 눌러 이목구비의 입체감을 지킨다 */
     const f = Math.max(1, Math.round(W / 220)), fine = boxBlur(boxBlur(Y, w, h, Math.max(1, W * 0.006)), w, h, Math.max(1, W * 0.006)), base = guided(Y, Y, w, h, Math.max(2, W * 0.05), (0.0028 + 0.0036 * k) * span * span, f), big = guided(Y, Y, w, h, Math.max(3, W * 0.2), 0.02, Math.max(1, f * 2)), Rs = soft(R.map((v, i) => v * M[i]), w, h, W * 0.05, 2), Bs = soft(B.map((v, i) => v * M[i]), w, h, W * 0.05, 2), Ms = soft(M, w, h, W * 0.05, 2);
     /* 빛: 알아보기 힘들 만큼 어두운 얼굴만 끌어올린다. 타고난 피부색이 짙은 얼굴을 하얗게 만들지 않는다 */
-    const all = []; for (let i = 0; i < n; i++) if (M[i] > 0.4) all.push(Y[i]); if (all.length < 12) return; const med = quant(all, 0.55), floor = mean > 0.42 && med < mean * 0.5 ? 0.31 : 0.24, lift = med < floor ? Math.min(1.45, Math.pow(floor / med, 0.8)) : 1, g = 1 + (lift - 1) * Math.min(1, k * 1.5) + Math.max(0, k - 0.65) * 0.16;
+    const all = []; for (let i = 0; i < n; i++) if (M[i] > 0.4) all.push(Y[i]); if (all.length < 12) return; const med = quant(all, 0.55), floor = mean > 0.42 && med < mean * 0.5 ? 0.31 : 0.24, lift = med < floor ? Math.min(1.45, Math.pow(floor / med, 0.8)) : 1, g = 1 + (lift - 1) * Math.min(1, k * 1.5);
     /* 살빛의 색조는 누구나 주황 언저리에 있다. 카메라나 조명 탓에 분홍으로 쏠린 만큼만 돌려놓는다 */
     const gr = 1 - (0.2126 * a0 + 0.0722 * b0) / 0.7152 - 1, hue = (gr - b0) / Math.max(0.02, a0 - b0), pk = clamp(0.3 - hue, 0, 0.3) * (a0 - b0) * Math.min(1, k) * 0.45, deep = clamp((a0 - 0.42) / Math.max(0.05, a0), 0, 0.35) * Math.min(1, k * 1.2);
     const ye = clamp(hue - 0.6, 0, 0.5) * (a0 - b0) * Math.min(1, k) * 0.62 * 0.8, pale = clamp(0.32 - (a0 - b0), 0, 0.3) * 0.5 * Math.min(1, k * 1.2);
@@ -585,7 +585,7 @@
       if (m > 0.003 || a > 0.02) { const z = Math.max(m, a * 0.7 * Math.min(1, lk[i] * 1.35)); if (pk > 0) { b -= pk * l * z; r -= pk * l * z * 0.35; } if (ye > 0) { r += ye * l * z; b += ye * l * z; } if (pale > 0) { r += pale * l * z * 0.5; b -= pale * l * z * 0.5; } if (deep > 0) { r *= 1 - deep * z; b *= 1 - deep * z * 0.8; } }
       const c2 = 1 + 0.07 * m * k * (1 - deep * 2.8); r *= c2; b *= c2; if (l === l0 && r === R[i] && b === B[i]) continue; const gg = l - (0.2126 * r + 0.0722 * b) / 0.7152; d[j] = (l + r) * 255 + 0.5; d[j + 1] = gg * 255 + 0.5; d[j + 2] = (l + b) * 255 + 0.5;
     }
-    /* 뜬 눈은 조금 또렷하게, 입술은 본래 색을 조금만 살린다 */
+    /* 뜬 눈은 조금 또렷하게 */
     if (near <= 0) return; const part = (Q, r) => { const m = new Float32Array(n); fillPoly(m, w, h, Q, 1); return soft(m, w, h, Math.max(1, W * r), 2); };
     for (const s of [36, 42]) {
       const open = (Math.hypot(P[s + 1][0] - P[s + 5][0], P[s + 1][1] - P[s + 5][1]) + Math.hypot(P[s + 2][0] - P[s + 4][0], P[s + 2][1] - P[s + 4][1])) / 2 / Math.max(1, Math.hypot(P[s + 3][0] - P[s][0], P[s + 3][1] - P[s][1])); if (open < 0.17) continue;
@@ -593,7 +593,12 @@
       for (let y = 0, i = 0; y < h; y++) for (let x = 0, j = ((y + y0) * img.w + x0) * 4; x < w; x++, i++, j += 4) { const a = m[i] * k * near; if (a < 0.01) continue; const l = luma(d[j], d[j + 1], d[j + 2]) / 255, e = l - c, nl = clamp(l + (e > 0 ? e * 0.22 : e * 0.1) * a + (l - fine[i]) * 0.5 * a, 0, 1), t = nl / Math.max(0.02, l), des = e > 0.03 ? 1 - 0.28 * a : 1; for (let q = 0; q < 3; q++) { const o = d[j + q] / 255; d[j + q] = (nl + (o - l) * t * des) * 255 + 0.5; } }
     }
     { const o = new Float32Array(n); fillPoly(o, w, h, swell(sub(48, 59), 1, 0), 1); if (Math.hypot(P[62][0] - P[66][0], P[62][1] - P[66][1]) > W * 0.012) fillPoly(o, w, h, swell(sub(60, 67), 1.05, 0), 0); const m = soft(o, w, h, Math.max(1, W * 0.012), 2);
-      for (let y = 0, i = 0; y < h; y++) for (let x = 0, j = ((y + y0) * img.w + x0) * 4; x < w; x++, i++, j += 4) { const a = m[i] * k * near; if (a < 0.01) continue; const l = luma(d[j], d[j + 1], d[j + 2]), red = d[j] - (d[j + 1] + d[j + 2]) / 2; if (red < 12) continue; const s = 1 + 0.16 * a; for (let q = 0; q < 3; q++) d[j + q] = l + (d[j + q] - l) * s + 0.5; } }
+      /* 입술: 색을 더하지 않는다. 전체 색 보정으로 살빛보다 유난히 붉어졌으면 원본에서 살과 입술이 벌어진 만큼까지 되돌린다 */
+      const redOf = (a, on) => { const v = []; for (let y = 0, i = 0; y < h; y++) for (let x = 0, j = ((y + y0) * img.w + x0) * 4; x < w; x++, i++, j += 4) if (on[i] > 0.6) v.push((a[j] - (a[j + 1] + a[j + 2]) / 2) / Math.max(8, luma(a[j], a[j + 1], a[j + 2]))); return median(v); };
+      if (src) {
+        const s0 = redOf(src, core), s1 = redOf(d, core), l1 = redOf(d, m), want = s1 + Math.max(0, redOf(src, m) - s0) * clamp(s1 / Math.max(0.02, s0), 0.8, 1.15), cut = l1 > want && l1 > 0.02 ? 1 - clamp(want / l1, 0.55, 1) : 0;
+        if (cut > 0.005) for (let y = 0, i = 0; y < h; y++) for (let x = 0, j = ((y + y0) * img.w + x0) * 4; x < w; x++, i++, j += 4) { const a = Math.min(1, m[i]) * cut; if (a < 0.003) continue; const l = luma(d[j], d[j + 1], d[j + 2]); for (let q = 0; q < 3; q++) d[j + q] = l + (d[j + q] - l) * (1 - a) + 0.5; }
+      } }
   }
 
   /* 뿌연 바닥과 비어 있는 밝은 끝을 얼마나 잘라 낼지 */
@@ -733,7 +738,7 @@
   }
   /* 사진을 밝히더라도 제대로 찍힌 얼굴의 피부색까지 허옇게 만들지 않는다 */
   function keepSkin(img, p, faces) {
-    const s = small(img, 420), flat = Object.assign({}, p, GEO, { nr: 0, shp: 0 }), over = (v) => v[0] > top || v[1] > hot, [y0, h0] = skinLight(s, faces), top = Math.max(0.45, y0 * 1.12), hot = Math.max(0.58, h0 * 1.1), see = () => skinLight(tone(s, Object.assign(flat, { exp: p.exp, sh: p.sh, up: p.up })), faces);
+    const s = small(img, 420), flat = Object.assign({}, p, GEO, { nr: 0, shp: 0 }), over = (v) => v[0] > top || v[1] > hot, [y0, h0] = skinLight(s, faces), top = Math.max(0.45, y0 * 1.03), hot = Math.max(0.55, h0 * 1.03), see = () => skinLight(tone(s, Object.assign(flat, { exp: p.exp, sh: p.sh, up: p.up })), faces);
     for (let i = 0; i < 30 && over(see()); i++) { if (p.exp > 4) p.exp = Math.round(p.exp - 7); else if (p.sh > 10) p.sh = Math.round(p.sh * 0.78); else if (p.up > 6) p.up = Math.round(p.up * 0.75); else break; }
   }
   /* 사진 한 장을 살펴보고 바로 살릴 값까지 낸다. 새어 든 빛을 먼저 걷은 그림으로 나머지를 진단한다 */
@@ -741,7 +746,7 @@
   function rescue(img, fix, quick) {
     let diag = diagnose(img); const L = quick ? { found: [] } : light(img, diag), hit = L.found, own = Object.assign({}, OWN); let base = img;
     if (hit.length) { if (hit.some((k) => k !== "halo")) own.leak = 100; if (hit.includes("halo")) own.halo = 100; base = unlight(img, L, own); const first = diag; diag = diagnose(base); diag.issues = diag.issues.filter((i) => i.id !== "clip" || first.issues.some((j) => j.id === "clip")); diag.issues.unshift(...hit.map((k) => ({ id: k, level: k === "leak" ? "mid" : "high", value: 0 }))); if (diag.verdict === "good") diag.verdict = "fix"; }
-    let auto = autofix(base, diag); const faces = quick ? [] : findFaces(base, auto); if (faces.length) { own.face = 100;
+    let auto = autofix(base, diag); const faces = quick ? [] : findFaces(base, auto); if (faces.length) { own.face = 60;
       /* 가까이 찍은 사람은 노을 사진으로 보지 않는다. 살빛이 노을빛으로 읽히기 때문이다 */
       const near = faces.some((P) => Math.abs(P[16][0] - P[0][0]) > 0.11); if (near && diag.sunset) { const it = diag.issues.filter((i) => ["leak", "veil", "halo"].includes(i.id)); diag = diagnose(base, { people: true }); diag.issues.unshift(...it); if (it.length && diag.verdict === "good") diag.verdict = "fix"; auto = null; }
       if (diag.issues.some((i) => i.id === "tilt")) { keepLevel(base, diag, faces); auto = null; } auto = auto || autofix(base, diag);

@@ -64,11 +64,11 @@
   async function addFiles(files) {
     const all = Array.from(files || []), f = all.find((q) => /^image\//.test(q.type) || /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i.test(q.name));
     if (!f) { if (all.length) toast("사진 파일만 올릴 수 있어요."); return; }
-    const old = S.cur, was = { done: S.done, split: S.split }; let p = null; $("toast").hidden = true; busy("사진을 여는 중이에요"); await wait(20);
+    const old = S.cur; let p = null; $("toast").hidden = true; busy("사진을 여는 중이에요"); await wait(20);
     try {
       const d = await decode(f); try { p = { name: f.name.replace(/\.[^.]+$/, ""), blob: f, w: d.w, h: d.h, px: pixels(fit(d.src, d.w, d.h, PROXY)) }; } finally { d.done(); }
     } catch (e) {
-      if (S.cur === old) busy(old && !was.done ? "살리는 중이에요" : "");
+      if (S.cur === old) busy(old && !S.done ? "살리는 중이에요" : "");
       toast(/hei[cf]/i.test(f.type + f.name) ? "이 브라우저는 HEIC 사진을 열지 못해요. JPG로 바꾸거나 아이폰에서 올려 주세요." : "사진을 열지 못했어요. 파일이 손상되지 않았는지 확인해 주세요."); return;
     }
     /* 원본을 먼저 보여 주고, 다 살리면 비교선이 지나가며 바뀐 모습을 드러낸다 */
