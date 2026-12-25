@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>여행사진 살리기</title>
+<meta name="claude:search" content="여행 사진을 올리면 알아서 살려 주는 웹 앱. 역광, 기울어진 수평, 뿌연 느낌, 칙칙하거나 누런 색, 노이즈, 빛샘과 빛번짐을 자동으로 고치고 사람 얼굴은 잡티 없이 매끈하게 다듬는다. 가운데 선을 끌어 원본과 비교하고 다운로드 단추로 저장한다. 사진은 기기 안에서만 처리한다.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>여행사진 살리기</h1>
+  <p class="private">사진은 이 기기 안에서만 처리하고 어디에도 보내지 않아요.</p>
+  <button type="button" class="link" id="other" hidden>다른 사진 올리기</button>
+  <input type="file" id="file" accept="image/*" hidden>
+</header>
+
+<main class="stage" id="stage">
+  <button type="button" class="empty" id="empty">
+    <svg viewBox="0 0 240 150" aria-hidden="true">
+      <defs><clipPath id="l"><path d="M0 0h120v150H0z"/></clipPath><clipPath id="r"><path d="M120 0h120v150H120z"/></clipPath>
+        <g id="view"><path class="sky" d="M0 0h240v150H0z"/><circle class="sun" cx="176" cy="42" r="17"/><path class="far" d="M0 92 44 58l34 26 48-44 52 46 30-20 32 26v58H0z"/><path class="sea" d="M0 96h240v54H0z"/><path class="land" d="M0 118c40-14 82-12 122 2s82 14 118 2v28H0z"/><path class="tower" d="M66 60h14l5 56H61zM64 52h18v8H64zM68 44h10v8H68z"/><path class="band" d="M64.2 76h17.5l1.200 13H63z"/></g></defs>
+      <g class="dull" clip-path="url(#l)"><use href="#view"/></g><g class="vivid" clip-path="url(#r)"><use href="#view"/></g>
+      <path class="line" d="M120 0v150"/><circle class="knob" cx="120" cy="75" r="11"/>
+    </svg>
+    <b>사진 올리기</b>
+    <span>올리면 알아서 살려 드려요</span>
+  </button>
+  <div class="frame" id="frame" hidden>
+    <canvas id="after" role="img" aria-label="살린 사진"></canvas>
+    <canvas id="before" aria-hidden="true"></canvas>
+    <span class="tag tag-b" id="tagB">원본</span><span class="tag tag-a" id="tagA">보정</span>
+    <div class="split" id="split" role="slider" tabindex="0" aria-label="원본과 비교하는 선" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i></div>
+  </div>
+  <p class="busy" id="busy" role="status" aria-live="polite"></p>
+</main>
+
+<footer class="foot" id="foot" hidden><button type="button" class="btn" id="get">다운로드</button></footer>
+
+<div class="drop" id="drop" hidden><p>여기에 놓으면 바로 살려요</p></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastX">닫기</button></div>
+<dialog id="dlg" aria-labelledby="dlgText"><p id="dlgText"></p><img id="dlgPic" alt="살린 사진"><button type="button" class="link" id="dlgClose">닫기</button></dialog>
+
+<script src="engine.js"></script>
+<script src="face.js"></script>
+<script src="face-model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
