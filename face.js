@@ -59,7 +59,7 @@
   }
   /* 원본의 네모 하나를 원하는 크기로 옮긴다. 사진 밖은 null을 돌려 바탕값으로 둔다 */
   function sample(img, x0, y0, sw, sh, w, h, mean, div) {
-    const o = new Float32Array(w * h * 3), D = img.data, W = img.w, H = img.h, kx = sw / w, ky = sh / h, nx = Math.max(1, Math.min(6, Math.round(kx))), ny = Math.max(1, Math.min(6, Math.round(ky)));
+    const o = new Float32Array(w * h * 3), D = img.data, W = img.w, H = img.h, kx = sw / w, ky = sh / h, nx = Math.max(1, Math.min(6, Math.round(Math.abs(kx)))), ny = Math.max(1, Math.min(6, Math.round(ky)));
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       let r = 0, g = 0, b = 0;
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -72,11 +72,12 @@
     return { h, w, c: 3, d: o };
   }
   const sig = (v) => 1 / (1 + Math.exp(-v));
-  function scan(img, x0, y0, sw, sh, edge, th) {
-    const k = edge / Math.max(sw, sh), w = Math.max(64, Math.ceil(sw * k / 32) * 32), h = Math.max(64, Math.ceil(sh * k / 32) * 32), P = net.d; let x = sample(img, x0, y0, w / k, h / k, w, h, [117.001, 114.697, 97.404], 256);
+  /* mirror: 좌우를 뒤집어 본다. 좌표도 뒤집힌 그대로다. raw: 상자 대신 마지막 층의 특징(512가지)을 돌려준다 */
+  function scan(img, x0, y0, sw, sh, edge, th, mirror, raw) {
+    const k = edge / Math.max(sw, sh), w = Math.max(64, Math.ceil(sw * k / 32) * 32), h = Math.max(64, Math.ceil(sh * k / 32) * 32), P = net.d; let x = sample(img, mirror ? x0 + w / k : x0, y0, mirror ? -w / k : w / k, h / k, w, h, [117.001, 114.697, 97.404], 256);
     x = leaky(conv3(x, P[0], P[1], 16, 1, 0, h - 2, w - 2)); x = pool(x, 2);
     for (let i = 0; i < 5; i++) { const no = 32 << i; x = leaky(point(depth(x, P[2 + i * 3], 1, 1), P[3 + i * 3], P[4 + i * 3], no)); x = pool(x, i < 4 ? 2 : 1); }
-    x = point(x, P[17], P[18], 25); const out = [], cell = 32 / k;
+    if (raw) return x; x = point(x, P[17], P[18], 25); const out = [], cell = 32 / k;
     for (let y = 0; y < x.h; y++) for (let q = 0; q < x.w; q++) for (let a = 0; a < 5; a++) {
       const o = (y * x.w + q) * 25 + a * 5, s = sig(x.d[o + 4]); if (s < th) continue;
       const cx = x0 + (q + sig(x.d[o])) * cell, cy = y0 + (y + sig(x.d[o + 1])) * cell, bw = Math.exp(x.d[o + 2]) * ANCHOR[a][0] * cell, bh = Math.exp(x.d[o + 3]) * ANCHOR[a][1] * cell; out.push({ s, x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh });
@@ -110,6 +111,18 @@
     const a = mid(P, 36, 41), c = mid(P, 42, 47), m = mid(P, 48, 67), ex = c[0] - a[0], ey = c[1] - a[1], de = Math.hypot(ex, ey), cx = (a[0] + c[0]) / 2, cy = (a[1] + c[1]) / 2, dn = (ex * (m[1] - cy) - ey * (m[0] - cx)) / de, sd = (ex * (m[0] - cx) + ey * (m[1] - cy)) / de;
     return de < b.w * 0.2 || de > b.w * 0.75 || dn < de * 0.55 || dn > de * 2.4 || Math.abs(sd) > de * 0.9 || Math.abs(ey) > Math.abs(ex) * 1.2 ? null : P;
   }
+  /* 개나 고양이 얼굴도 눈, 코, 입 자리가 비슷해서 사람으로 보인다. 얼굴 자리를 두 크기와 좌우로 다시 보고, 신경망의 마지막 층이 본 특징으로 사람과 동물을 가른다.
+     KIND는 사람 얼굴 433개와 동물 얼굴 138개로 맞춘 무게다. 점수가 높을수록 사람이고, 헷갈리면 사람 쪽으로 둔다 */
+  const KIND = "EvkhAPcA9P5IDAD/+RQCAfwf+An31tv95ikJ6MUR+uwDEugPzOfx9gjp5hgH4OHethBH69AC/fL3BfnhD+Ms5g4O/P38ODIXB8f+6wD4xyQRBeoqNsX7A/gFCgbuENn5FwIM7kLy7Yoj79v26Rb/B/rt4uPe4vzj5vQC/QzG/+7auDSd4fLn4jTM9iyu59cP9P4LAgfxB/H71TgC/P/QH/4O7hofBQ7W8gYEAAQ68fPmHyES9ePK7Pv3Dtr0MvomBPv/7usoCOHSD+Lzx+/s1wP/9wb6HvH6+tb0BPUM4hXzI90D69jd6eULA9789/H67+7jCPgJFur9BMoGDiny+QEE8dj36vL/8fD0Ae/nTPsk+eIHEff7//njAPLsBffP4PDoLNve9/HyMd7z6yHrAv3P+D4uNdsX1CUz/dwZx/7vCQkE7fLd7gAU7RG8/wHrAajlE/PhEOPzACL/+CrOLgv99u/97O7pAOcAxy7a8u8DGvvw/BUZ6PriBtbp9kD56g7y3Ms/Ci4F/T0CAfrjBO4Izwje6RDs0/xi3/LzD9ni8vvx8fn43zj64x72+Sny8BYeWehbBDUDAf8KEuu2BAP5Gv79LRcE8+T9Hu3yKrcXHOcj+gkf69URVyoPBfcGG+4WB8Ho6PIKD+ID8e72BBAJ79z5owDm2evv4v+yICkl2uQl9wPq/g98zAMiHfbxCRPoBfHKFwi3Iy7g+OajFlwmFurm2w7TLgIXF+0CvSKB7ETx//7x1wYZ99UiEPyq/hEE2w8a+C7/ueXJ/QzU/g0m+g0jAuoP3Pwkx+4XAgfXDSDQH/0ZKxPl+PfBHCEyPfMsyPMP9Vi46h70BefuDe8POQH6MtUlJjDdM/zT+v8JKhAA7N8DFPEaIvfsIAzO4Cj7Avu8Ax7zAPngCv/vGgIrLQEx5e0J5Qju5QIY/uXuHxQXIyKy7A8K+u789e2jAvTfQxj48gq9+gv27+HFIfkH+SAGthv4HwsWD7EGLi/6/Rv+/ewb3VAB0OnqRgn06hFCDjDfAxP5Dh32CqEW5ATgAx7gFPXy0U4EA88ICRL15rkG4fb68BEG6PIdB/js+yfZGOca7wkJFTkR6ADyudH56PER87okAQys/OwSEvX8ugwS0gT5w/btOerc+ftO2gsCAfn/6Oc+vRjvV0HIBvYLD/zB/P0R+90C9+jLEgH8Dy+9AhkQKRb5Rfwp9/sk2f3eDdImAfr4v/sg1u/2zAMHyfgBwPIRLuknB+sLKPQwBiZR70bu9d/U//IU/+Yc+u8SEwLFJvsjBBb35sIHEu7w59/u/d4L9ytELwQGE8cbIPY4+/sGBOMR2Av4DOfzCvrjHwWp3Sf3AjHp5P5COA==", KIND_K = 0.0014988536342015624, KIND_B = -1.103925357643222, KIND_MIN = -0.25;
+  let kind = null;
+  function human(img, P) {
+    if (!kind) { const t = atob(KIND); kind = Float32Array.from(t, (c) => (c.charCodeAt(0) << 24 >> 24) * KIND_K); }
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of P) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+    const bw = Math.max(x1 - x0, y1 - y0), X = (x0 + x1) / 2 - bw, Y = (y0 + y1) / 2 - bw * 1.05; let s = KIND_B;
+    /* 얼굴은 가운데 칸에 들어온다. 128이면 4x4칸, 192면 6x6칸 가운데 네 칸을 고르게 본다 */
+    for (const [e, a, off] of [[128, 1, 0], [192, 2, 512]]) for (const m of [false, true]) { const f = scan(img, X, Y, bw * 2, bw * 2, e, 1, m, true); for (let y = a; y < a + 2; y++) for (let x = a; x < a + 2; x++) for (let c = 0, i = (y * f.w + x) * 512; c < 512; c++) s += f.d[i + c] * kind[off + c] / 8; }
+    return s >= KIND_MIN;
+  }
   /* 고개를 기울인 얼굴은 사진을 돌려 놓고 찾는다 */
   function turn(img, a, edge) {
     const k = Math.min(1, edge / Math.max(img.w, img.h)), c = Math.cos(a), s = Math.sin(a), w = Math.ceil((img.w * Math.abs(c) + img.h * Math.abs(s)) * k), h = Math.ceil((img.w * Math.abs(s) + img.h * Math.abs(c)) * k), o = new Uint8ClampedArray(w * h * 4), D = img.data, f = Math.max(1, Math.round(1 / k)), back = (x, y) => { const u = (x - w / 2) / k, v = (y - h / 2) / k; return [u * c + v * s + img.w / 2, -u * s + v * c + img.h / 2]; };
@@ -122,8 +135,8 @@
     /* 셀카처럼 화면을 가득 채운 얼굴은 둘레에 여백을 두고 작게 봐야 보인다 */
     for (const [e, th] of [[288, 0.5], [192, 0.6]]) for (const b of scan(img, -img.w * 0.35, -img.h * 0.35, img.w * 1.7, img.h * 1.7, e, th)) if (b.w > L * 0.24) all.push(b);
     const out = [], add = (P, s, w) => { const c = mid(P, 27, 35); if (out.some((o) => { const q = mid(o.p, 27, 35); return Math.hypot(q[0] - c[0] / L, q[1] - c[1] / L) < Math.max(o.w, w / L) * 0.6; })) return; out.push({ s, w: w / L, p: P.map((q) => [q[0] / L, q[1] / L]) }); };
-    for (const b of nms(all, 0.35).slice(0, 24)) { const P = shape(img, b, L); if (P) add(P, b.s, b.w); }
-    for (const a of [-0.52, 0.52]) { const t = turn(img, a, 900), T = Math.max(t.img.w, t.img.h); for (const b of nms(scan(t.img, 0, 0, t.img.w, t.img.h, Math.min(704, T), 0.62), 0.35).slice(0, 12)) { const P = shape(t.img, b, T); if (P) add(P.map((q) => t.back(q[0], q[1])), b.s, b.w / t.k); } }
+    for (const b of nms(all, 0.35).slice(0, 24)) { const P = shape(img, b, L); if (P && human(img, P)) add(P, b.s, b.w); }
+    for (const a of [-0.52, 0.52]) { const t = turn(img, a, 900), T = Math.max(t.img.w, t.img.h); for (const b of nms(scan(t.img, 0, 0, t.img.w, t.img.h, Math.min(704, T), 0.62), 0.35).slice(0, 12)) { const P = shape(t.img, b, T); if (P && human(t.img, P)) add(P.map((q) => t.back(q[0], q[1])), b.s, b.w / t.k); } }
     return out;
   }
   const Face = { load, find, scan, nms, marks, get ready() { return !!net; }, factory: FaceFactory };
