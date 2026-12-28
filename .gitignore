@@ -1,2 +1,6 @@
 *.zip
 .DS_Store
+keys/
+*.jks
+*.keystore
+keystore.properties

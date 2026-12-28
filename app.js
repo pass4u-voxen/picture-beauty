@@ -68,19 +68,19 @@
     try {
       const d = await decode(f); try { p = { name: f.name.replace(/\.[^.]+$/, ""), blob: f, w: d.w, h: d.h, px: pixels(fit(d.src, d.w, d.h, PROXY)) }; } finally { d.done(); }
     } catch (e) {
-      if (S.cur === old) busy(old && !S.done ? "살리는 중이에요" : "");
+      if (S.cur === old) busy(old && !S.done ? "보정하는 중이에요" : "");
       toast(/hei[cf]/i.test(f.type + f.name) ? "이 브라우저는 HEIC 사진을 열지 못해요. JPG로 바꾸거나 아이폰에서 올려 주세요." : "사진을 열지 못했어요. 파일이 손상되지 않았는지 확인해 주세요."); return;
     }
-    /* 원본을 먼저 보여 주고, 다 살리면 비교선이 지나가며 바뀐 모습을 드러낸다 */
-    S.cur = p; S.done = false; S.split = 100; put($("before"), copyOf(p.px)); put($("after"), copyOf(p.px)); screen(); layout(); busy("살리는 중이에요");
-    if (all.length > 1) toast("한 번에 한 장씩 살려요. 첫 사진부터 살릴게요.");
+    /* 원본을 먼저 보여 주고, 다 고치면 비교선이 지나가며 바뀐 모습을 드러낸다 */
+    S.cur = p; S.done = false; S.split = 100; put($("before"), copyOf(p.px)); put($("after"), copyOf(p.px)); screen(); layout(); busy("보정하는 중이에요"); note("고칠 곳을 찾고 있어요", []);
+    if (all.length > 1) toast("한 번에 한 장씩 보정해요. 첫 사진부터 할게요.");
     try {
       await Calc.ready; const r = await Calc.run({ auto: true, fix: true, img: p.px }); if (S.cur !== p) return;
       p.params = Object.assign({}, D, r.params); p.ex = r.ex; p.diag = r.diag; p.bent = Object.keys(E.GEO).some((k) => p.params[k] !== D[k]);
       const a = await Calc.run({ img: p.px, params: p.params, heals: [], ex: p.ex }), b = p.bent ? await Calc.run({ img: p.px, params: p.params, plain: true }) : null; if (S.cur !== p) return;
-      put($("after"), a); if (b) put($("before"), b); S.done = true; busy(""); screen(); layout(); reveal(p);
+      put($("after"), a); if (b) put($("before"), b); S.done = true; busy(""); show(p); screen(); layout(); reveal(p);
       p.file = finish(p); p.file.catch(() => {});
-    } catch (e) { if (S.cur !== p) return; S.cur = null; busy(""); screen(); toast("사진을 살리지 못했어요. 다시 올려 주세요."); }
+    } catch (e) { if (S.cur !== p) return; S.cur = null; busy(""); screen(); toast("사진을 보정하지 못했어요. 다시 올려 주세요."); }
   }
   const copyOf = (i) => ({ w: i.w, h: i.h, data: new Uint8ClampedArray(i.data) });
   /* 내려받을 큰 사진을 미리 그려 두고, 화면에 보이는 사진도 더 또렷한 것으로 바꾼다 */
@@ -96,12 +96,41 @@
     return blob;
   }
 
+  /* ---------- 무엇을 고쳤는지. 진단에서 찾았고 실제로 값을 준 것만 적는다 ---------- */
+  const FIX = { back: "역광 보정", dark: "어두운 곳 밝게", over: "너무 밝은 곳 낮춤", night: "밤 사진 밝게", sunset: "노을 밝기 맞춤", flat: "뿌연 느낌 제거", dull: "색을 선명하게", leak: "빛샘 제거", veil: "뿌연 빛 제거", halo: "빛번짐 줄임", tilt: (d) => `기울기 ${d}° 바로잡음`, warm: "누런 색 제거", cool: "푸른 색 제거", green: "초록빛 제거", magenta: "분홍빛 제거", noise: "노이즈 줄임", blur: "더 또렷하게", face: "얼굴 피부 정돈" };
+  function note(title, list) { $("result").textContent = title; $("fixes").textContent = ""; for (const t of list) { const li = document.createElement("li"); li.textContent = t; $("fixes").append(li); } }
+  function show(p) {
+    const q = p.params, out = [], when = { tilt: () => q.rot, cast: () => q.tmp || q.tint, noise: () => q.nr > 0, blur: (i) => i.level !== "low" && !p.diag.vague };
+    for (const i of p.diag.issues) {
+      const f = FIX[i.id === "cast" ? i.value : i.id], t = f && (!when[i.id] || when[i.id](i)) && (typeof f === "function" ? f(Math.abs(q.rot)) : f);
+      if (t && !out.includes(t)) out.push(t);
+    }
+    if (q.face > 0 && p.ex.faces && p.ex.faces.length) out.push(FIX.face);
+    note(out.length ? `${out.length}곳을 보정했어요` : "이미 좋은 사진이라 살짝만 다듬었어요", out);
+  }
+
+  /* ---------- 첫 화면의 예시. 문제를 고르면 비교선이 한 번 지나가고, 그다음은 손으로 민다 ---------- */
+  let swept = 0;
+  function sample(b) {
+    for (const o of $("samples").children) o.setAttribute("aria-pressed", o === b);
+    const k = b.dataset.k; $("demo").dataset.k = k; $("demoNew").src = `demo/${k}-after.webp`; $("demoOld").src = `demo/${k}-before.webp`;
+    const n = ++swept; Promise.all([$("demoNew").decode(), $("demoOld").decode()]).catch(() => {}).then(() => { if (n === swept) demo(); });
+  }
+  function demo() {
+    const r = $("demoX"), run = ++swept, set = (v) => { r.value = v; $("demo").style.setProperty("--x", v + "%"); };
+    r.oninput = () => { swept++; set(r.value); }; r.onpointerdown = () => { swept++; };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { set(50); return; }
+    const t0 = performance.now() + 350, tick = (t) => { if (run !== swept) return; const k = E.clamp((t - t0) / 1300, 0, 1); set(100 - 50 * (1 - Math.pow(1 - k, 4))); if (k < 1) requestAnimationFrame(tick); };
+    set(100); requestAnimationFrame(tick);
+  }
+  for (const b of $("samples").children) b.onclick = () => sample(b);
+
   /* ---------- 화면 ---------- */
   function screen() {
-    const has = !!S.cur; $("empty").hidden = has; $("frame").hidden = !has; $("foot").hidden = !has; $("other").hidden = !has; $("get").disabled = !S.done; view();
+    const has = !!S.cur; $("empty").hidden = has; $("frame").hidden = !has; $("foot").hidden = !has; $("get").disabled = !S.done; view();
   }
   function layout() {
-    const c = $("after"), st = $("stage"), pad = innerWidth <= 820 ? 0 : 24, W = st.clientWidth - pad * 2, H = st.clientHeight - pad * 2; if (!S.cur || W <= 0 || H <= 0 || !c.width) return;
+    const c = $("after"), st = $("stage"), pad = innerWidth < 860 ? 12 : 32, W = st.clientWidth - pad * 2, H = st.clientHeight - pad * 2; if (!S.cur || W <= 0 || H <= 0 || !c.width) return;
     const k = Math.min(W / c.width, H / c.height), f = $("frame"); f.style.width = Math.round(c.width * k) + "px"; f.style.height = Math.round(c.height * k) + "px"; view();
   }
   function view() {
@@ -127,23 +156,23 @@
   /* 내 컴퓨터에서 열었을 때는 브라우저의 보통 다운로드로 저장한다 */
   function saveLocal(blob, name) { const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast("다운로드 폴더에 저장했어요."); }
   async function get() {
-    const p = S.cur, b = $("get"); if (!p || !p.file || b.disabled) return; b.disabled = true; b.textContent = "저장할 사진을 준비하는 중이에요"; let blob;
+    const p = S.cur, b = $("get"); if (!p || !p.file || b.disabled) return; b.disabled = true; $("getText").textContent = "저장할 사진을 준비하는 중이에요"; let blob;
     try { blob = await p.file; } catch (e) { p.file = finish(p); try { blob = await p.file; } catch (e2) { toast("저장할 사진을 만들지 못했어요. 다른 창을 닫고 다시 눌러 주세요."); } }
     if (blob && S.cur === p) {
       if (!downloads) saveLocal(blob, fname(p.name) + "_살림.jpg");
       else try { await downloads.save({ filename: fname(p.name) + "_살림.jpg", data: blob }); toast("사진을 저장했어요."); }
       catch (e) { const c = e && e.code; if (c === "declined") toast("저장을 취소했어요."); else if (c === "rate_limited") toast("잠시 뒤에 다시 눌러 주세요."); else hand(blob, WHY[c] || HAND); }
     }
-    b.textContent = "다운로드"; b.disabled = !S.done;
+    $("getText").textContent = "다운로드"; b.disabled = !S.done;
   }
 
   /* ---------- 단추 ---------- */
-  $("get").onclick = get; $("empty").onclick = $("other").onclick = () => $("file").click(); $("dlgClose").onclick = () => $("dlg").close(); $("toastX").onclick = () => { $("toast").hidden = true; };
+  $("get").onclick = get; $("pick").onclick = $("other").onclick = () => $("file").click(); $("dlgClose").onclick = () => $("dlg").close(); $("toastX").onclick = () => { $("toast").hidden = true; };
   $("file").onchange = (e) => { const f = Array.from(e.target.files); e.target.value = ""; addFiles(f); };
   let dn = 0; const hasFile = (e) => e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files"), over = (v) => { $("drop").hidden = !v; if (!v) dn = 0; };
   addEventListener("dragenter", (e) => { if (hasFile(e)) { e.preventDefault(); dn++; over(true); } }); addEventListener("dragover", (e) => { if (hasFile(e)) e.preventDefault(); });
   addEventListener("dragleave", (e) => { if (hasFile(e) && --dn <= 0) over(false); }); addEventListener("drop", (e) => { if (hasFile(e)) { e.preventDefault(); over(false); addFiles(e.dataTransfer.files); } });
   addEventListener("paste", (e) => { const f = Array.from((e.clipboardData && e.clipboardData.files) || []); if (f.length) addFiles(f); });
-  new ResizeObserver(layout).observe($("stage")); screen();
+  new ResizeObserver(layout).observe($("stage")); screen(); sample($("samples").children[0]);
   window.PhotoRescue = { state: S, calc: Calc, addFiles };
 })();
